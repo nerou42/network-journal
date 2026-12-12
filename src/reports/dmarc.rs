@@ -21,7 +21,7 @@ use std::{fmt::Display, io::{Cursor, Read}, str::{from_utf8, Utf8Error}};
 use flate2::read::GzDecoder;
 use imap::{ImapConnection, Session};
 use log::{debug, error, trace};
-use mail_parser::{Message, MessageParser, MimeHeaders};
+use mail_parser::{Message, MessageParser};
 use quick_xml::DeError;
 use serde::{Deserialize, Serialize, de::{Deserializer, IntoDeserializer}};
 use zip::{result::ZipError, ZipArchive};
@@ -337,15 +337,16 @@ impl DMARCReader {
     }
 
     fn parse_message(&self, msg: &Message) -> Result<Option<DMARCReport>, DMARCError> {
-        if let Some(attachment) = msg.attachment(0) {
+        if let Some(attachment) = msg.attachments().nth(0) {
             let mut xml: String = String::new();
             if attachment.is_content_type("text", "xml") {
-                xml = from_utf8(attachment.contents()).map_err(DMARCError::Utf8)?.to_string();
+                xml = from_utf8(&attachment.decoded()).map_err(DMARCError::Utf8)?.to_string();
             } else if attachment.is_content_type("application", "gzip") {
-                let mut decoder = GzDecoder::new(attachment.contents());
+                let decoded = attachment.decoded();
+                let mut decoder: GzDecoder<&[u8]> = GzDecoder::new(&decoded);
                 decoder.read_to_string(&mut xml).map_err(DMARCError::Gzip)?;
             } else if attachment.is_content_type("application", "zip") {
-                xml = self.parse_zip(attachment.contents())?;
+                xml = self.parse_zip(&attachment.decoded())?;
             } else {
                 debug!("unexpected content type: {:?}", attachment.content_type());
                 return Ok(None);

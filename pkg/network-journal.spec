@@ -1,8 +1,9 @@
 %bcond_without    check
 %global           debug_package %{nil}
+%global           CARGO $HOME/.cargo/bin/cargo
 
 Name:             network-journal
-Version:          0.7.3
+Version:          0.7.4
 Release:          1%{?dist}
 Summary:          Webserver and IMAP client to collect standardized browser and mailer reports
 
@@ -11,9 +12,9 @@ URL:              https://github.com/nerou42/network-journal
 
 Source0:          https://github.com/nerou42/%{name}/archive/refs/tags/v%{version}/%{name}-%{version}.tar.gz
 
-ExclusiveArch:    x86_64 aarch64
+ExclusiveArch:    x86_64 x86_64_v2 aarch64 riscv64
 BuildRequires:    systemd-rpm-macros
-BuildRequires:    gcc, openssl-devel, cargo
+BuildRequires:    gcc, openssl-devel, curl
 Requires(pre):    /usr/sbin/useradd
 Requires(postun): /usr/sbin/userdel
 
@@ -27,12 +28,13 @@ alerts.
 
 %prep
 %setup -n %{name}-%{version}
-cargo fetch --locked -q
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+%CARGO fetch --locked -q
 
 
 %build
-cargo build -rq
-cargo tree --workspace --offline --edges no-build,no-dev,no-proc-macro --no-dedupe --target all --prefix none --format "{l}: {p}" | sed -e "s: ($(pwd)[^)]*)::g" -e "s: / :/:g" -e "s:/: OR :g" | sort -u
+%CARGO build -rq --frozen
+%CARGO tree --workspace --offline --edges no-build,no-dev,no-proc-macro --no-dedupe --target all --prefix none --format "{l}: {p}" | sed -e "s: ($(pwd)[^)]*)::g" -e "s: / :/:g" -e "s:/: OR :g" | sort -u
 
 
 %pre
@@ -72,7 +74,7 @@ install -m 0644 -p -D pkg/%{name}.service %{buildroot}%{_unitdir}/%{name}.servic
 
 %if %{with check}
 %check
-cargo test -r
+%CARGO test -r --frozen
 %endif
 
 
@@ -90,6 +92,9 @@ cargo test -r
 
 
 %changelog
+* Sat Dec 12 2026 nerou GmbH <info@nerou.de>
+- Replace system's cargo with custom installation for edition 2024 support
+
 * Sat Feb 14 2026 nerou GmbH <info@nerou.de>
 - Add system user to run network-journal
 
