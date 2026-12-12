@@ -4,7 +4,7 @@ FROM almalinux:9-minimal
 # (curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y)
 RUN rpm -e --nodeps coreutils-single && \
     microdnf upgrade -y && \
-    microdnf install -y wget tar git chkconfig coreutils diffutils patch gcc openssl-devel cargo && \
+    microdnf install -y wget tar git chkconfig coreutils diffutils patch gcc openssl-devel && \
     microdnf install -y rpm-build rpm-devel rpmlint rpmdevtools && \
 	microdnf clean all && rm -rf /var/cache/yum && \
     mkdir /root/rpmbuild && cd /root/rpmbuild && \

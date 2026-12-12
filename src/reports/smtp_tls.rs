@@ -1,4 +1,4 @@
-/**
+/*!
  * network-journal - collect network reports and print them to file
  * Copyright (C) 2026 nerou GmbH
  * 
@@ -18,7 +18,7 @@
 
 use std::io::{self, Read};
 
-use actix_web::{http::header, web::{Data, Payload}, HttpMessage, HttpRequest, HttpResponse, Responder};
+use actix_web::{HttpMessage, HttpRequest, HttpResponse, Responder, http::header, web::{Bytes, Data}};
 use flate2::bufread::GzDecoder;
 use log::error;
 use serde::{Deserialize, Serialize};
@@ -35,10 +35,10 @@ struct DateRange {
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
 enum PolicyType {
-    #[serde(rename = "tlsa")]
-    TLSA,
-    #[serde(rename = "sts")]
-    STS,
+    /// TLSA
+    Tlsa,
+    /// STS
+    Sts,
     NoPolicyFound
 }
 
@@ -111,26 +111,18 @@ fn decode_reader(bytes: Vec<u8>) -> io::Result<String> {
     Ok(s)
 }
 
-pub async fn report_smtp_tls(state: Data<WebState>, req: HttpRequest, body: Payload) -> impl Responder {
+pub async fn report_smtp_tls(state: Data<WebState>, req: HttpRequest, bytes: Bytes) -> impl Responder {
     let ua = req.headers().get(header::USER_AGENT).map(|h| h.to_str().unwrap());
     let payload = if req.content_type() == "application/tlsrpt+gzip" && req.headers().get("content-encoding").is_none() {
-        match body.to_bytes().await {
-            Ok(bytes) => {
-                match decode_reader(bytes.to_vec()) {
-                    Ok(payload) => payload,
-                    Err(err) => {
-                        error!("{}", err);
-                        return HttpResponse::BadRequest();
-                    }
-                }
-            },
+        match decode_reader(bytes.to_vec()) {
+            Ok(payload) => payload,
             Err(err) => {
                 error!("{}", err);
                 return HttpResponse::BadRequest();
             }
         }
     } else if req.content_type() == "application/tlsrpt+json" || req.content_type() == "application/tlsrpt+gzip" {
-        match get_body_as_string(body).await {
+        match get_body_as_string(bytes) {
             Ok(payload) => payload,
             Err(err) => {
                 error!("{}", err);
@@ -156,9 +148,10 @@ pub async fn report_smtp_tls(state: Data<WebState>, req: HttpRequest, body: Payl
         }
     };
     let res = handle_report(
-        &ReportType::SMTPTLSRPT(&report), 
+        &ReportType::SmtpTlsRpt(&report), 
         ua,
-        Some(&state.filter)
+        Some(&state.filter),
+        None
     );
     match res {
         Ok(_) => HttpResponse::Ok(),
@@ -240,7 +233,7 @@ mod tests {
             report_id: "5065427c-23d3-47ca-b6e0-946ea0e8c4be".to_string(), 
             policies: vec![PoliciesItem { 
                 policy: Policy { 
-                    policy_type: PolicyType::STS, 
+                    policy_type: PolicyType::Sts, 
                     policy_string: vec![
                         "version: STSv1".to_string(),
                         "mode: testing".to_string(),
@@ -337,7 +330,7 @@ mod tests {
             report_id: "2025-09-21T00:00:00Z_example.com".to_string(), 
             policies: vec![PoliciesItem { 
                 policy: Policy { 
-                    policy_type: PolicyType::STS, 
+                    policy_type: PolicyType::Sts, 
                     policy_string: vec![
                         "version: STSv1".to_string(),
                         "mode: enforce".to_string(),

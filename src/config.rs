@@ -1,4 +1,4 @@
-/**
+/*!
  * network-journal - collect network reports and print them to file
  * Copyright (C) 2026 nerou GmbH
  * 
@@ -29,12 +29,19 @@ pub struct NetworkJournalConfig {
     pub listen: String,
     /// defaults to 8080
     pub port: u16,
+    /// HTTP payload size limit in MiB, defaults to 4
+    #[serde(default = "default_max_payload_size")]
+    pub max_payload_size: u16,
     pub tls: TlsConfig,
     pub log: LogConfig,
     pub imap: ImapConfig,
     pub filter: FilterConfig,
     /// check TLS server certificates for validity
     pub certificate_check: CertificateChecksConfig
+}
+
+fn default_max_payload_size() -> u16 {
+    4
 }
 
 impl NetworkJournalConfig {
@@ -57,6 +64,7 @@ impl Default for NetworkJournalConfig {
         Self {
             listen: "127.0.0.1".to_string(),
             port: 8080,
+            max_payload_size: 4,
             log: LogConfig::default(),
             tls: TlsConfig::default(),
             imap: ImapConfig::default(),
@@ -66,7 +74,7 @@ impl Default for NetworkJournalConfig {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct TlsConfig {
     /// default false
     pub enable: bool,
@@ -74,16 +82,6 @@ pub struct TlsConfig {
     pub cert: Option<PathBuf>,
     /// PEM encoded private key file
     pub key: Option<PathBuf>
-}
-
-impl Default for TlsConfig {
-    fn default() -> Self {
-        Self {
-            enable: false,
-            cert: None,
-            key: None
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -103,10 +101,12 @@ impl Default for LogConfig {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ImapConfig {
     /// default false
+    #[serde(default)]
     pub enable: bool,
     /// IMAP host
     pub host: String,
     /// IMAP port, defaults to 993
+    #[serde(default = "default_imap_port")]
     pub port: u16,
     /// IMAP username
     pub username: String,
@@ -114,6 +114,17 @@ pub struct ImapConfig {
     password: String,
     /// IMAP password file, takes precedence when [`Some`]
     password_file: Option<PathBuf>,
+    /// mailbox polling interval in seconds, defaults to 300 (5 minutes)
+    #[serde(default = "default_imap_polling_interval")]
+    pub polling_interval: u32,
+}
+
+fn default_imap_port() -> u16 {
+    993
+}
+
+fn default_imap_polling_interval() -> u32 {
+    300
 }
 
 impl Default for ImapConfig {
@@ -125,6 +136,7 @@ impl Default for ImapConfig {
             username: "".to_string(),
             password: "".to_string(),
             password_file: None,
+            polling_interval: 300
         }
     }
 }
@@ -141,7 +153,7 @@ impl ImapConfig {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct FilterConfig {
     /// empty list allows all domains
     #[serde(default)]
@@ -155,7 +167,7 @@ impl FilterConfig {
                 DomainConfigType::Simple(d) => domain == d,
                 DomainConfigType::Complex(d) => {
                     let mut subdomain_pattern = d.domain.clone();
-                    subdomain_pattern.insert_str(0, ".");
+                    subdomain_pattern.insert(0, '.');
                     d.domain == domain || (d.include_subdomains && domain.ends_with(&subdomain_pattern))
                 }
             };
@@ -163,15 +175,7 @@ impl FilterConfig {
                 return true;
             }
         }
-        return false;
-    }
-}
-
-impl Default for FilterConfig {
-    fn default() -> Self {
-        Self {
-            domain_whitelist: vec![]
-        }
+        false
     }
 }
 
@@ -193,13 +197,21 @@ pub struct DomainConfig {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct CertificateChecksConfig {
     #[serde(default)]
-    pub domains: Vec<CertificateCheckConfig>
+    pub domains: Vec<CertificateCheckConfig>,
+    /// check interval in seconds, defaults to 86400
+    #[serde(default = "default_cert_check_interval")]
+    pub interval: u32,
+}
+
+fn default_cert_check_interval() -> u32 {
+    86400
 }
 
 impl Default for CertificateChecksConfig {
     fn default() -> Self {
         Self {
-            domains: vec![]
+            domains: vec![],
+            interval: 86400
         }
     }
 }
@@ -225,6 +237,6 @@ mod tests {
         // read() would panic if it can not handle the file format, so we do not really need asserts to check if it succeeds
         let config_res = NetworkJournalConfig::read("network-journal.reference.yml");
         // ...instead, let's just check for secrets being present in the reference config unintendedly
-        assert!(config_res.imap.password == "".to_string(), "unexpected IMAP password '{}'", config_res.imap.password);
+        assert!(config_res.imap.password.is_empty(), "IMAP password is empty");
     }
 }

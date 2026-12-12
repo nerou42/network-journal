@@ -1,4 +1,4 @@
-/**
+/*!
  * network-journal - collect network reports and print them to file
  * Copyright (C) 2026 nerou GmbH
  * 
@@ -27,7 +27,7 @@ pub struct Filter {
 }
 
 impl Filter {
-    pub fn new<'a>(config: &'static FilterConfig) -> Self {
+    pub fn new(config: &'static FilterConfig) -> Self {
         Self { 
             config
         }
@@ -37,20 +37,18 @@ impl Filter {
      * Disallows invalid URLs and those without a host
      */
     pub fn is_domain_of_url_allowed(&self, url: &str) -> bool {
-        if let Ok(parsed_url) = Url::parse(url) {
-            if let Some(host) = parsed_url.host_str() {
-                return self.is_domain_allowed(host);
-            }
+        if let Ok(parsed_url) = Url::parse(url) && let Some(host) = parsed_url.host_str() {
+            return self.is_domain_allowed(host);
         }
-        return false;
+        false
     }
 
     pub fn is_domain_allowed(&self, host: &str) -> bool {
         if self.config.domain_whitelist.is_empty() || self.config.contains_domain(host) {
-            return true;
+            true
         } else {
             debug!("got report for domain \"{}\", which is not whitelisted -> drop", host);
-            return false;
+            false
         }
     }
 }

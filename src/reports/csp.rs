@@ -1,4 +1,4 @@
-/**
+/*!
  * network-journal - collect network reports and print them to file
  * Copyright (C) 2026 nerou GmbH
  * 
@@ -16,9 +16,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use actix_web::{http::header, web::{Data, Payload}, HttpMessage, HttpRequest, HttpResponse, Responder};
+use actix_web::{HttpMessage, HttpRequest, HttpResponse, Responder, http::header, web::{Bytes, Data}};
 use log::{error, warn};
 use serde::{Deserialize, Serialize};
+use uaparser_rs::UAParser;
 
 use crate::{
     get_body_as_string, 
@@ -86,21 +87,21 @@ pub struct CSPHash {
     destination: String
 }
 
-async fn handle_csp_lvl3_report(payload: &str, user_agent: Option<&str>, filter: &Filter) -> Result<(), reports::Error> {
+async fn handle_csp_lvl3_report(payload: &str, user_agent: Option<&str>, filter: &Filter, ua_parser: Option<&UAParser>) -> Result<(), reports::Error> {
     let report_parse_res = serde_json::from_str::<ReportingApiReport>(payload);
     match report_parse_res {
-        Ok(reports) => handle_reporting_api_report(&reports, user_agent, filter).await,
+        Ok(reports) => handle_reporting_api_report(&reports, user_agent, filter, ua_parser).await,
         Err(err) => Err(reports::Error::Parse(err))
     }
 }
 
-pub async fn report_csp(state: Data<WebState>, req: HttpRequest, body: Payload) -> impl Responder {
+pub async fn report_csp(state: Data<WebState>, req: HttpRequest, bytes: Bytes) -> impl Responder {
     let ua = req.headers().get(header::USER_AGENT).map(|h| h.to_str().unwrap());
     match req.content_type() {
         "application/reports+json" => {
-            match get_body_as_string(body).await {
+            match get_body_as_string(bytes) {
                 Ok(str) => {
-                    match handle_csp_lvl3_report(&str, ua, &state.filter).await {
+                    match handle_csp_lvl3_report(&str, ua, &state.filter, state.ua_parser.as_ref()).await {
                         Ok(_) => HttpResponse::Ok(),
                         Err(err) => {
                             error!("{} in {}", err, str);
@@ -115,12 +116,12 @@ pub async fn report_csp(state: Data<WebState>, req: HttpRequest, body: Payload) 
             }
         },
         "application/csp-report" => {
-            match get_body_as_string(body).await {
+            match get_body_as_string(bytes) {
                 Ok(str) => {
                     let parse_res = serde_json::from_str::<CSPReport>(&str);
                     match parse_res {
                         Ok(report) => {
-                            let res = handle_report(&ReportType::CSPLvl2(&report), ua, Some(&state.filter));
+                            let res = handle_report(&ReportType::CspLvl2(&report), ua, Some(&state.filter), state.ua_parser.as_ref());
                             match res {
                                 Ok(_) => HttpResponse::Ok(),
                                 Err(err) => {
@@ -131,7 +132,7 @@ pub async fn report_csp(state: Data<WebState>, req: HttpRequest, body: Payload) 
                         },
                         Err(err_csp2) => {
                             // attempt to parse as CSP level 3 report
-                            match handle_csp_lvl3_report(&str, ua, &state.filter).await {
+                            match handle_csp_lvl3_report(&str, ua, &state.filter, state.ua_parser.as_ref()).await {
                                 Ok(_) => {
                                     warn!("got CSP level 3 report with CSP level 2 content type from user agent: {}", ua.unwrap_or("unknown"));
                                     HttpResponse::Ok()
@@ -221,7 +222,7 @@ mod tests {
         }"#;
         let res = serde_json::from_str::<ReportingApiReport>(json);
         assert!(res.is_ok());
-        assert_eq!(res.unwrap(), ReportingApiReport::Single(Report {
+        assert_eq!(res.unwrap(), ReportingApiReport::Single(Box::new(Report {
             rpt: ReportType::CSPViolation(CSPViolation {
                 document_url: "https://example.com/csp-report".to_string(),
                 referrer: Some("https://www.google.com/".to_string()),
@@ -239,7 +240,7 @@ mod tests {
             age: Some(53531),
             url: "https://example.com/csp-report".to_string(),
             user_agent: Some("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36".to_string())
-        }));
+        })));
     }
 
     #[test]
@@ -260,7 +261,7 @@ mod tests {
         }"#;
         let res = serde_json::from_str::<ReportingApiReport>(json);
         assert!(res.is_ok());
-        assert_eq!(res.unwrap(), ReportingApiReport::Single(Report {
+        assert_eq!(res.unwrap(), ReportingApiReport::Single(Box::new(Report {
             rpt: ReportType::CSPHash(CSPHash {
                 document_url: "https://example.com/".to_string(),
                 subresource_url: "https://example.com/main.js".to_string(),
@@ -271,6 +272,6 @@ mod tests {
             age: Some(12),
             url: "https://example.com/".to_string(),
             user_agent: Some("Mozilla/5.0 (X11; Linux i686; rv:132.0) Gecko/20100101 Firefox/132.0".to_string())
-        }));
+        })));
     }
 }
