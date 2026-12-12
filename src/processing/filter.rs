@@ -37,10 +37,8 @@ impl Filter {
      * Disallows invalid URLs and those without a host
      */
     pub fn is_domain_of_url_allowed(&self, url: &str) -> bool {
-        if let Ok(parsed_url) = Url::parse(url) {
-            if let Some(host) = parsed_url.host_str() {
-                return self.is_domain_allowed(host);
-            }
+        if let Ok(parsed_url) = Url::parse(url) && let Some(host) = parsed_url.host_str() {
+            return self.is_domain_allowed(host);
         }
         false
     }

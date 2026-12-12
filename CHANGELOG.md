@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased](https://github.com/nerou42/network-journal/compare/v0.7.4...HEAD)
 
+### Changed
+
+- Merge if-statements where made possible by new Rust version
+
 
 ## [0.7.4](https://github.com/nerou42/network-journal/compare/v0.7.3...v0.7.4) - 2026-12-12
 

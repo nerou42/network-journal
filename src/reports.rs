@@ -134,19 +134,15 @@ pub fn handle_report(report: &ReportType<'_>, user_agent: Option<&str>, filter: 
         },
         ReportType::SmtpTlsRpt(rpt) => {
             decorated.derived.url.host = rpt.get_policy_domains().first().map(|s| s.to_string());
-            if let Some(host) = &decorated.derived.url.host {
-                if !filter.is_none_or(|f| f.is_domain_allowed(host.as_str())) {
-                    return Ok(());
-                }
+            if let Some(host) = &decorated.derived.url.host &&  !filter.is_none_or(|f| f.is_domain_allowed(host.as_str())) {
+                return Ok(());
             }
             rpt_type_str = "SMTP-TLS-RPT";
         },
         ReportType::Dmarc(rpt) => {
             decorated.derived.url.host = Some(rpt.get_published_policys_domain().to_string());
-            if let Some(host) = &decorated.derived.url.host {
-                if !filter.is_none_or(|f| f.is_domain_allowed(host.as_str())) {
-                    return Ok(());
-                }
+            if let Some(host) = &decorated.derived.url.host && !filter.is_none_or(|f| f.is_domain_allowed(host.as_str())) {
+                return Ok(());
             }
             decorated.derived.client.family = rpt.get_sender_organisation().to_string();
             rpt_type_str = "DMARC";

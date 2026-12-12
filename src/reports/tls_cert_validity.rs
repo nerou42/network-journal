@@ -128,12 +128,10 @@ impl CertificateInfo {
 
         if let Some(crl_distribution_points) = cert.crl_distribution_points() {
             for cdp in crl_distribution_points.into_iter() {
-                if let Some(dp) = cdp.distpoint() {
-                    if let Some(fullname) = dp.fullname() {
-                        for name in fullname {
-                            if let Some(uri) = name.uri() {
-                                info.crl_distribution_urls.push(uri.to_string());
-                            }
+                if let Some(dp) = cdp.distpoint() && let Some(fullname) = dp.fullname() {
+                    for name in fullname {
+                        if let Some(uri) = name.uri() {
+                            info.crl_distribution_urls.push(uri.to_string());
                         }
                     }
                 }
